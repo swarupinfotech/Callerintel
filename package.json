@@ -1,0 +1,75 @@
+{
+  "name": "caller-intel",
+  "version": "1.0.0",
+  "description": "Provider-agnostic caller identification and phone-number intelligence toolkit with a CLI, TypeScript SDK, REST API, and privacy-preserving storage.",
+  "license": "MIT",
+  "private": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "callerintel": "dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "examples",
+    "scripts",
+    "README.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "start": "node dist/api/server.js",
+    "dev": "tsx watch src/api/server.ts",
+    "cli": "node dist/cli/index.js",
+    "test": "jest --runInBand",
+    "test:coverage": "jest --coverage --runInBand",
+    "test:postgres": "jest tests/postgres.integration.test.ts --runInBand",
+    "security:scan": "node scripts/security-scan.mjs",
+    "generate:secrets": "node scripts/generate-secrets.mjs"
+  },
+  "dependencies": {
+    "axios": "^1.23.0",
+    "better-sqlite3": "^13.2.0",
+    "commander": "^12.1.0",
+    "dotenv": "^16.6.1",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
+    "libphonenumber-js": "^1.13.19",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/supertest": "^6.0.3",
+    "jest": "^30.5.2",
+    "supertest": "^7.3.2",
+    "ts-jest": "^29.4.16",
+    "tsx": "^4.23.18",
+    "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "glob": "^15.0.20",
+    "minimatch": "^11.0.31"
+  }
+}

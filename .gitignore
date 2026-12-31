@@ -1,0 +1,51 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-test/
+build/
+out/
+*.tsbuildinfo
+
+# Local runtime data (SQLite databases, WAL/SHM files)
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# Coverage and test output
+coverage/
+*.log
+
+# Local secrets and environment files (keep the documented example)
+.env
+.env.*
+!.env.example
+credentials/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.token
+*.secret
+
+# Generated temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+
+# Local CLI session storage
+.callerintel/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

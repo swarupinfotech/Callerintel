@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, build, tests, security
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck source
+        run: npm run typecheck
+
+      - name: Typecheck tests
+        run: npm run typecheck:test
+
+      - name: Build
+        run: npm run build
+
+      - name: Test suite (unit, integration, API, CLI, Phase 4 SaaS)
+        run: npm test
+
+      - name: Repository security scan
+        run: npm run security:scan
+
+      - name: Dependency audit (production dependencies, high severity or above)
+        run: npm audit --omit=dev --audit-level=high
+
+  postgres:
+    name: PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: callerintel
+          POSTGRES_PASSWORD: callerintel_ci_password
+          POSTGRES_DB: callerintel_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U callerintel -d callerintel_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_POSTGRES_URL: postgres://callerintel:callerintel_ci_password@127.0.0.1:5432/callerintel_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run PostgreSQL integration tests
+        run: npm run test:postgres
+
+  docker:
+    name: Docker build check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build production image
+        run: docker build --tag caller-intel:ci .

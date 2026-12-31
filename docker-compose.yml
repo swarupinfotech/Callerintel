@@ -1,0 +1,196 @@
+# caller-intel Docker Compose example (Compose v2.20+).
+#
+# 1. Start from env.production.example (not a development .env) and replace the
+#    secrets (npm run generate:secrets). Never commit the filled-in file.
+# 2. Production values are required: either DATA_PROVIDERS (JSON array) or the
+#    legacy single-provider variables (twilio with
+#    TWILIO_API_KEY_SID/TWILIO_API_KEY_SECRET, or http with
+#    PROVIDER_BASE_URL/PROVIDER_API_KEY); plus AUTH_PROVIDER=http,
+#    AUTH_PROVIDER_BASE_URL, AUTH_PROVIDER_API_KEY. Mock/development
+#    providers are rejected. Optional: EMAIL_PROVIDER=http for transactional
+#    email; BILLING_PROVIDER=stripe with the Stripe keys and URLs.
+# 3. docker compose --env-file .env.production up -d --build
+#    (or place the values in .env, which Compose reads by default).
+#
+# Optional PostgreSQL:
+#   add DATABASE_CLIENT=postgres, POSTGRES_PASSWORD=<password>, and
+#   DATABASE_URL=postgres://callerintel:<password>@postgres:5432/callerintel
+#   to .env, then run: docker compose --profile postgres up -d --build
+#   (POSTGRES_PASSWORD defaults to "callerintel" for local use; always set a
+#   strong value and use the same password in DATABASE_URL.)
+#
+# Compose interpolates ${VAR} from the shell or the .env file in this directory.
+# The auth scheme variables use the "set-but-empty counts as set" form so that
+# an explicit `PROVIDER_AUTH_SCHEME=` in .env sends the raw credential, while
+# an omitted variable defaults to "Bearer".
+
+services:
+  api:
+    build:
+      context: .
+    image: caller-intel:1.0.0
+    restart: unless-stopped
+    # PID 1 signal handling: forwards SIGTERM to the Node process so the
+    # server's graceful shutdown (SHUTDOWN_GRACE_MS) runs on `docker stop`.
+    init: true
+    stop_grace_period: 30s
+    ports:
+      - "${API_HOST_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      API_BODY_LIMIT_KB: ${API_BODY_LIMIT_KB:-128}
+      SHUTDOWN_GRACE_MS: ${SHUTDOWN_GRACE_MS:-10000}
+      DEFAULT_COUNTRY: ${DEFAULT_COUNTRY:-IN}
+
+      HASH_SECRET: ${HASH_SECRET:?Set HASH_SECRET in .env (npm run generate:secrets)}
+      CALLERINTEL_API_KEYS: ${CALLERINTEL_API_KEYS:-}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-60}
+      SESSION_IDLE_TIMEOUT_MINUTES: ${SESSION_IDLE_TIMEOUT_MINUTES:-30}
+      DAILY_LOOKUP_QUOTA: ${DAILY_LOOKUP_QUOTA:-200}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-30}
+      AUDIT_LOG_RETENTION_DAYS: ${AUDIT_LOG_RETENTION_DAYS:-90}
+
+      RATE_LIMIT_AUTH_MAX: ${RATE_LIMIT_AUTH_MAX:-10}
+      RATE_LIMIT_AUTH_WINDOW_MINUTES: ${RATE_LIMIT_AUTH_WINDOW_MINUTES:-15}
+      RATE_LIMIT_SEARCH_PER_MINUTE: ${RATE_LIMIT_SEARCH_PER_MINUTE:-60}
+      RATE_LIMIT_BULK_PER_MINUTE: ${RATE_LIMIT_BULK_PER_MINUTE:-10}
+      RATE_LIMIT_HISTORY_PER_MINUTE: ${RATE_LIMIT_HISTORY_PER_MINUTE:-60}
+      RATE_LIMIT_ADMIN_PER_MINUTE: ${RATE_LIMIT_ADMIN_PER_MINUTE:-30}
+      RATE_LIMIT_STORE: ${RATE_LIMIT_STORE:-database}
+      ABUSE_LOOKUPS_PER_HOUR: ${ABUSE_LOOKUPS_PER_HOUR:-1000}
+      ABUSE_BULK_ENTRIES_PER_HOUR: ${ABUSE_BULK_ENTRIES_PER_HOUR:-5000}
+
+      BULK_BATCH_SIZE: ${BULK_BATCH_SIZE:-10}
+      BULK_CONCURRENCY: ${BULK_CONCURRENCY:-5}
+      BULK_MAX_NUMBERS: ${BULK_MAX_NUMBERS:-1000}
+
+      PROVIDER: ${PROVIDER:-http}
+      DATA_PROVIDERS: ${DATA_PROVIDERS:-}
+      PROVIDER_BASE_URL: ${PROVIDER_BASE_URL:-}
+      PROVIDER_API_KEY: ${PROVIDER_API_KEY:-}
+      PROVIDER_AUTH_HEADER: ${PROVIDER_AUTH_HEADER:-Authorization}
+      PROVIDER_AUTH_SCHEME: ${PROVIDER_AUTH_SCHEME-Bearer}
+      PROVIDER_TIMEOUT_MS: ${PROVIDER_TIMEOUT_MS:-8000}
+      PROVIDER_MAX_RETRIES: ${PROVIDER_MAX_RETRIES:-2}
+      PROVIDER_RETRY_BASE_DELAY_MS: ${PROVIDER_RETRY_BASE_DELAY_MS:-250}
+      PROVIDER_RETRY_MAX_DELAY_MS: ${PROVIDER_RETRY_MAX_DELAY_MS:-5000}
+      PROVIDER_RATE_LIMIT_PER_MINUTE: ${PROVIDER_RATE_LIMIT_PER_MINUTE:-60}
+      PROVIDER_CIRCUIT_FAILURE_THRESHOLD: ${PROVIDER_CIRCUIT_FAILURE_THRESHOLD:-5}
+      PROVIDER_CIRCUIT_COOLDOWN_MS: ${PROVIDER_CIRCUIT_COOLDOWN_MS:-30000}
+      PROVIDER_CIRCUIT_HALF_OPEN_MAX_CALLS: ${PROVIDER_CIRCUIT_HALF_OPEN_MAX_CALLS:-1}
+      TWILIO_API_KEY_SID: ${TWILIO_API_KEY_SID:-}
+      TWILIO_API_KEY_SECRET: ${TWILIO_API_KEY_SECRET:-}
+      TWILIO_LOOKUP_BASE_URL: ${TWILIO_LOOKUP_BASE_URL:-https://lookups.twilio.com}
+
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-http}
+      AUTH_PROVIDER_BASE_URL: ${AUTH_PROVIDER_BASE_URL:-}
+      AUTH_PROVIDER_API_KEY: ${AUTH_PROVIDER_API_KEY:-}
+      AUTH_PROVIDER_AUTH_HEADER: ${AUTH_PROVIDER_AUTH_HEADER:-Authorization}
+      AUTH_PROVIDER_AUTH_SCHEME: ${AUTH_PROVIDER_AUTH_SCHEME-Bearer}
+      AUTH_PROVIDER_TIMEOUT_MS: ${AUTH_PROVIDER_TIMEOUT_MS:-8000}
+      AUTH_PROVIDER_SEND_PATH: ${AUTH_PROVIDER_SEND_PATH:-/otp/send}
+      AUTH_PROVIDER_VERIFY_PATH: ${AUTH_PROVIDER_VERIFY_PATH:-/otp/verify}
+      AUTH_PROVIDER_OTP_TTL_MINUTES: ${AUTH_PROVIDER_OTP_TTL_MINUTES:-5}
+
+      # Transactional email for account verification and password reset.
+      # Production defaults to "disabled" (503 EMAIL_PROVIDER_NOT_CONFIGURED).
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-disabled}
+      EMAIL_PROVIDER_BASE_URL: ${EMAIL_PROVIDER_BASE_URL:-}
+      EMAIL_PROVIDER_API_KEY: ${EMAIL_PROVIDER_API_KEY:-}
+      EMAIL_PROVIDER_AUTH_HEADER: ${EMAIL_PROVIDER_AUTH_HEADER:-Authorization}
+      EMAIL_PROVIDER_AUTH_SCHEME: ${EMAIL_PROVIDER_AUTH_SCHEME-Bearer}
+      EMAIL_PROVIDER_TIMEOUT_MS: ${EMAIL_PROVIDER_TIMEOUT_MS:-8000}
+      EMAIL_PROVIDER_SEND_PATH: ${EMAIL_PROVIDER_SEND_PATH:-/emails/send}
+      EMAIL_VERIFICATION_TTL_MINUTES: ${EMAIL_VERIFICATION_TTL_MINUTES:-60}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
+
+      # SaaS plans and billing. Keep BILLING_PROVIDER=disabled until the Stripe
+      # webhook endpoint is registered and verified.
+      DEFAULT_PLAN: ${DEFAULT_PLAN:-free}
+      PLAN_FREE_MONTHLY_LOOKUPS: ${PLAN_FREE_MONTHLY_LOOKUPS:-200}
+      PLAN_FREE_MAX_API_KEYS: ${PLAN_FREE_MAX_API_KEYS:-2}
+      PLAN_FREE_SEARCH_PER_MINUTE: ${PLAN_FREE_SEARCH_PER_MINUTE:-30}
+      PLAN_FREE_BULK_PER_MINUTE: ${PLAN_FREE_BULK_PER_MINUTE:-5}
+      PLAN_FREE_HISTORY_PER_MINUTE: ${PLAN_FREE_HISTORY_PER_MINUTE:-30}
+      PLAN_FREE_ADMIN_PER_MINUTE: ${PLAN_FREE_ADMIN_PER_MINUTE:-10}
+      PLAN_STARTER_MONTHLY_LOOKUPS: ${PLAN_STARTER_MONTHLY_LOOKUPS:-5000}
+      PLAN_STARTER_MAX_API_KEYS: ${PLAN_STARTER_MAX_API_KEYS:-5}
+      PLAN_STARTER_SEARCH_PER_MINUTE: ${PLAN_STARTER_SEARCH_PER_MINUTE:-60}
+      PLAN_STARTER_BULK_PER_MINUTE: ${PLAN_STARTER_BULK_PER_MINUTE:-10}
+      PLAN_STARTER_HISTORY_PER_MINUTE: ${PLAN_STARTER_HISTORY_PER_MINUTE:-60}
+      PLAN_STARTER_ADMIN_PER_MINUTE: ${PLAN_STARTER_ADMIN_PER_MINUTE:-30}
+      PLAN_PROFESSIONAL_MONTHLY_LOOKUPS: ${PLAN_PROFESSIONAL_MONTHLY_LOOKUPS:-50000}
+      PLAN_PROFESSIONAL_MAX_API_KEYS: ${PLAN_PROFESSIONAL_MAX_API_KEYS:-20}
+      PLAN_PROFESSIONAL_SEARCH_PER_MINUTE: ${PLAN_PROFESSIONAL_SEARCH_PER_MINUTE:-300}
+      PLAN_PROFESSIONAL_BULK_PER_MINUTE: ${PLAN_PROFESSIONAL_BULK_PER_MINUTE:-30}
+      PLAN_PROFESSIONAL_HISTORY_PER_MINUTE: ${PLAN_PROFESSIONAL_HISTORY_PER_MINUTE:-300}
+      PLAN_PROFESSIONAL_ADMIN_PER_MINUTE: ${PLAN_PROFESSIONAL_ADMIN_PER_MINUTE:-60}
+      PLAN_ENTERPRISE_MONTHLY_LOOKUPS: ${PLAN_ENTERPRISE_MONTHLY_LOOKUPS:-500000}
+      PLAN_ENTERPRISE_MAX_API_KEYS: ${PLAN_ENTERPRISE_MAX_API_KEYS:-100}
+      PLAN_ENTERPRISE_SEARCH_PER_MINUTE: ${PLAN_ENTERPRISE_SEARCH_PER_MINUTE:-1000}
+      PLAN_ENTERPRISE_BULK_PER_MINUTE: ${PLAN_ENTERPRISE_BULK_PER_MINUTE:-100}
+      PLAN_ENTERPRISE_HISTORY_PER_MINUTE: ${PLAN_ENTERPRISE_HISTORY_PER_MINUTE:-1000}
+      PLAN_ENTERPRISE_ADMIN_PER_MINUTE: ${PLAN_ENTERPRISE_ADMIN_PER_MINUTE:-120}
+      BILLING_PROVIDER: ${BILLING_PROVIDER:-disabled}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_STARTER: ${STRIPE_PRICE_STARTER:-}
+      STRIPE_PRICE_PROFESSIONAL: ${STRIPE_PRICE_PROFESSIONAL:-}
+      STRIPE_PRICE_ENTERPRISE: ${STRIPE_PRICE_ENTERPRISE:-}
+      BILLING_SUCCESS_URL: ${BILLING_SUCCESS_URL:-}
+      BILLING_CANCEL_URL: ${BILLING_CANCEL_URL:-}
+      BILLING_WEBHOOK_TOLERANCE_SECONDS: ${BILLING_WEBHOOK_TOLERANCE_SECONDS:-300}
+
+      DATABASE_CLIENT: ${DATABASE_CLIENT:-sqlite}
+      SQLITE_PATH: /app/data/callerintel.db
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+    volumes:
+      - callerintel-data:/app/data
+    healthcheck:
+      # Readiness: database reachable and at least one caller_name provider available.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/v1/health/ready').then((res) => process.exit(res.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    # Uncomment when your provider or OTP service runs on the Docker host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-callerintel}
+      # Kept optional so `docker compose up` works without Postgres values;
+      # set POSTGRES_PASSWORD in .env and use the same password in DATABASE_URL.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-callerintel}
+      POSTGRES_DB: ${POSTGRES_DB:-callerintel}
+    volumes:
+      - callerintel-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  callerintel-data:
+  callerintel-pg:
